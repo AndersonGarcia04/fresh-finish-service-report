@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Service Report</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f4;color:#172e2c;font:1rem/1.5 system-ui,sans-serif}main{max-width:750px;margin:auto;padding:24px 16px 48px}header{padding:24px 0}h1,h2{margin:0 0 12px;line-height:1.16}h1{font-size:clamp(2rem,7vw,3rem)}h2{font-size:1.2rem}section{background:white;border:1px solid #d3dfdb;border-radius:14px;padding:20px;margin-bottom:14px}label{display:block;font-weight:600;margin-bottom:12px}input,select,textarea,button{font:inherit}input,select,textarea{width:100%;min-height:44px;padding:9px;border:1px solid #829b94;border-radius:7px;background:white;color:inherit}textarea{resize:vertical}.pair,.photos{display:grid;grid-template-columns:1fr 1fr;gap:12px}.line{border-bottom:1px solid #d3dfdb;margin-bottom:14px;padding-bottom:14px}button{min-height:44px;padding:8px 15px;border-radius:8px;border:1px solid #28574f;background:white;color:#23493f;cursor:pointer}.primary{width:100%;background:#214c42;color:white;font-weight:700}canvas{display:block;width:100%;height:135px;border:1px dashed #829b94;border-radius:8px;touch-action:none;margin-bottom:10px}figure{margin:0;break-inside:avoid}img{display:block;max-width:100%;max-height:310px;object-fit:contain}#report{display:none}#report p{white-space:pre-wrap;overflow-wrap:anywhere}#report li{overflow-wrap:anywhere;break-inside:avoid}.previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.previews figure{min-width:0}.previews img{margin-bottom:6px}@media(max-width:530px){.pair,.photos{grid-template-columns:1fr}}@media print{body{background:white;color:#111}main{max-width:none;margin:0;padding:0}header,form{display:none}#report{display:block}#report h2{break-after:avoid;margin-top:20px}#report .signature{max-width:300px;max-height:100px}}
+</style>
+</head>
+<body><main>
+<header><h1>Digital Service Report</h1><p>Document the work and give your customer a copy.</p></header>
+<form id="form">
+<section><h2>Job details</h2>
+<label>Company name<input name="company" required></label>
+<div class="pair"><label>Technician<input name="technician" required></label><label>Service date<input name="date" type="date" required></label></div>
+<label>Customer name<input name="customer" required></label>
+<label>Service address<input name="address" required></label>
+</section>
+<section><h2>Work performed</h2><div id="lines"></div><button type="button" id="add">+ Add service line</button>
+<label style="margin-top:14px">Notes or care instructions<textarea name="notes" rows="3"></textarea></label>
+</section>
+<section><h2>Service photos</h2>
+<div class="photos"><label>Before photos<input type="file" accept="image/*" multiple data-photo="Before"></label><label>After photos<input type="file" accept="image/*" multiple data-photo="After"></label></div>
+<div id="previews" class="previews"></div><p id="photo-status" role="status"></p>
+</section>
+<section><h2>Customer signature</h2>
+<p>Sign below using a finger or mouse, or type your name.</p>
+<canvas id="signature" width="1000" height="250" aria-label="Customer signature pad"></canvas>
+<button type="button" id="clear">Clear drawn signature</button>
+<label style="margin-top:12px">Typed signature<input name="typed"></label>
+</section>
+<button class="primary" id="print" type="submit">Print / Save as PDF</button>
+<p>Save a copy before closing this page. Job details are held in this open tab.</p>
+</form>
+<article id="report"></article>
+<template id="line">
+<div class="line"><div class="pair">
+<label>Room or area<input class="area" placeholder="e.g. Main bathroom" required></label>
+<label>Service<select required><option value="">Select a service</option><option>Bathtub repair</option><option>Bathtub refinishing</option><option>Window repair</option><option>Window installation</option><option>Glass repair</option><option>Glass replacement</option><option>Glass installation</option><option>Other</option></select></label>
+</div><div class="pair"><label>Quantity<input type="number" class="quantity" value="1" min="1" step="1" required></label><label>Work details<input class="details" placeholder="e.g. Repaired two chips"></label></div><button type="button" class="remove">Remove service line</button></div>
+</template>
+<script>
+const byId = id => document.getElementById(id);
+const form = byId('form');
+const date = new Date();
+form.elements.date.value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const lines = byId('lines');
+function updateRemoveButtons() {
+  for (const button of lines.querySelectorAll('.remove')) button.hidden = lines.childElementCount === 1;
+}
+function addLine() {
+  const line = byId('line').content.firstElementChild.cloneNode(true);
+  line.querySelector('.remove').onclick = () => {
+    line.remove();
+    updateRemoveButtons();
+  };
+  lines.append(line);
+  updateRemoveButtons();
+  return line;
+}
+addLine();
+byId('add').onclick = () => addLine().querySelector('input').focus();
+
+const canvas = byId('signature');
+const ink = canvas.getContext('2d');
+ink.lineWidth = 5;
+ink.lineCap = 'round';
+ink.strokeStyle = '#172e2c';
+let pointer = null;
+let signed = false;
+function position(event) {
+  const box = canvas.getBoundingClientRect();
+  return [(event.clientX - box.left) * canvas.width / box.width,
+    (event.clientY - box.top) * canvas.height / box.height];
+}
+canvas.onpointerdown = event => {
+  if (pointer !== null || event.button !== 0) return;
+  pointer = event.pointerId;
+  canvas.setPointerCapture(pointer);
+  const [x, y] = position(event);
+  ink.beginPath();
+  ink.moveTo(x, y);
+  ink.lineTo(x + 0.1, y);
+  ink.stroke();
+  signed = true;
+};
+canvas.onpointermove = event => {
+  if (event.pointerId !== pointer) return;
+  ink.lineTo(...position(event));
+  ink.stroke();
+};
+canvas.onlostpointercapture = () => { pointer = null; };
+byId('clear').onclick = () => {
+  ink.clearRect(0, 0, canvas.width, canvas.height);
+  signed = false;
+};
+
+const photos = [];
+function element(tag, value, parent) {
+  const item = document.createElement(tag);
+  item.textContent = value;
+  parent.append(item);
+  return item;
+}
+function photoFigure(photo, parent) {
+  const figure = element('figure', '', parent);
+  const picture = element('img', '', figure);
+  picture.src = photo.url;
+  picture.alt = photo.kind + ' service photo';
+  element('figcaption', photo.kind, figure);
+  return figure;
+}
+let pending = 0;
+for (const picker of form.querySelectorAll('[data-photo]')) {
+  picker.onchange = async () => {
+    const files = Array.from(picker.files);
+    picker.value = '';
+    pending += 1;
+    byId('print').disabled = true;
+    let failed = 0;
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.src = url;
+      try {
+        await image.decode();
+      } catch {
+        URL.revokeObjectURL(url);
+        failed += 1;
+        continue;
+      }
+      const photo = {kind: picker.dataset.photo, url};
+      photos.push(photo);
+      const figure = photoFigure(photo, byId('previews'));
+      const remove = element('button', 'Remove ' + photo.kind.toLowerCase() + ' photo', figure);
+      remove.type = 'button';
+      remove.onclick = () => {
+        photos.splice(photos.indexOf(photo), 1);
+        URL.revokeObjectURL(url);
+        figure.remove();
+      };
+    }
+    byId('photo-status').textContent = failed ? 'Some photos could not be opened. Try JPEG or PNG.' : '';
+    pending -= 1;
+    byId('print').disabled = pending > 0;
+  };
+}
+form.onsubmit = async event => {
+  event.preventDefault();
+  if (pending) return;
+  const data = new FormData(form);
+  const report = byId('report');
+  report.replaceChildren();
+  element('h1', 'Digital Service Report', report);
+  element('p', data.get('company'), report);
+  for (const [label, field] of [['Date','date'], ['Technician','technician'], ['Customer','customer'], ['Service address','address']]) {
+    element('p', label + ' · ' + data.get(field), report);
+  }
+  element('h2', 'Work performed', report);
+  const list = element('ul', '', report);
+  for (const line of lines.children) {
+    const area = line.querySelector('.area').value;
+    const service = line.querySelector('select').value;
+    const quantity = line.querySelector('.quantity').value;
+    const details = line.querySelector('.details').value.trim();
+    const summary = area + ' · ' + service + ' × ' + quantity;
+    element('li', details ? summary + ' · ' + details : summary, list);
+  }
+  const notes = data.get('notes').trim();
+  if (notes) {
+    element('h2', 'Notes and care instructions', report);
+    element('p', notes, report);
+  }
+  if (photos.length) {
+    element('h2', 'Service photos', report);
+    const gallery = element('div', '', report);
+    gallery.className = 'previews';
+    for (const photo of photos) photoFigure(photo, gallery);
+  }
+  element('h2', 'Customer signature', report);
+  if (signed) {
+    const mark = element('img', '', report);
+    mark.className = 'signature';
+    mark.src = canvas.toDataURL();
+    mark.alt = 'Drawn customer signature';
+  }
+  const typed = data.get('typed').trim();
+  if (typed) element('p', typed, report);
+  if (!typed && !signed) element('p', 'No signature provided', report);
+  await Promise.allSettled(Array.from(report.querySelectorAll('img'), image => image.decode()));
+  window.print();
+};
+</script>
+</main></body></html>
